@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NarraCut - Movie Narration Editor</title>
+    <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.6/dist/umd/ffmpeg.js"></script>
+    <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0d0d1a;
+            color: #ffffff;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            color: #ffd700;
+            font-size: 3rem;
+            margin-bottom: 5px;
+        }
+
+        .subtitle {
+            color: #888;
+            font-size: 1.2rem;
+        }
+
+        .loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #0d0d1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .loading-text {
+            color: #ffd700;
+            font-size: 1.5rem;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .error-message {
+            background-color: rgba(255, 0, 0, 0.2);
+            border: 2px solid #ff4444;
+            color: #ff4444;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .upload-section {
+            border: 3px dashed #ffd700;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 30px;
+        }
+
+        .upload-section:hover {
+            background-color: rgba(255, 215, 0, 0.1);
+        }
+
+        .upload-section.dragover {
+            background-color: rgba(255, 215, 0, 0.2);
+        }
+
+        .upload-text {
+            color: #ffd700;
+            font-size: 1.2rem;
+            margin-bottom: 10px;
+        }
+
+        .file-info {
+            margin-top: 15px;
+            color: #fff;
+        }
+
+        .video-preview {
+            max-width: 100%;
+            max-height: 300px;
+            margin-top: 20px;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .scenes-section {
+            margin-bottom: 30px;
+        }
+
+        .scenes-label {
+            color: #ffd700;
+            font-size: 1.5rem;
+            margin-bottom: 15px;
+        }
+
+        .scene-box {
+            background-color: rgba(255, 255, 255, 0.05);
+            border: 1px solid #ffd700;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .scene-label {
+            color: #ffd700;
+            font-weight: bold;
+            min-width: 80px;
+        }
+
+        .time-input-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .time-input {
+            background-color: #1a1a2e;
+            border: 2px solid #ffd700;
+            color: #ffd700;
+            padding: 10px 15px;
+            border-radius: 5px;
+            font-size: 1rem;
+            width: 120px;
+        }
+
+        .time-input::placeholder {
+            color: #666;
+        }
+
+        .delete-btn {
+            background-color: #ff4444;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1rem;
+            margin-left: auto;
+            transition: background-color 0.3s;
+        }
+
+        .delete-btn:hover {
+            background-color: #cc0000;
+        }
+
+        .add-scene-btn {
+            background-color: #44aa44;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            width: 100%;
+            transition: background-color 0.3s;
+        }
+
+        .add-scene-btn:hover {
+            background-color: #339933;
+        }
+
+        .process-btn {
+            background-color: #ffd700;
+            color: #0d0d1a;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.3rem;
+            font-weight: bold;
+            width: 100%;
+            transition: all 0.3s;
+            margin-bottom: 20px;
+        }
+
+        .process-btn:hover:not(:disabled) {
+            background-color: #ffed4a;
+        }
+
+        .process-btn:disabled {
+            background-color: #666;
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .progress-container {
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background-color: #1a1a2e;
+            border-radius: 15px;
+            overflow: hidden;
+            border: 2px solid #ffd700;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background-color: #ffd700;
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        .status-text {
+            color: #ffd700;
+            text-align: center;
+            margin-top: 10px;
+            font-size: 1.1rem;
+        }
+
+        .output-section {
+            display: none;
+            margin-top: 30px;
+        }
+
+        .complete-message {
+            color: #ffd700;
+            font-size: 1.5rem;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .output-video {
+            width: 100%;
+            max-height: 500px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            background-color: #000;
+        }
+
+        .download-btn {
+            background-color: #ffd700;
+            color: #0d0d1a;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.2rem;
+            font-weight: bold;
+            width: 100%;
+            transition: background-color 0.3s;
+        }
+
+        .download-btn:hover {
+            background-color: #ffed4a;
+        }
+
+        .warning-text {
+            color: #ffaa00;
+            text-align: center;
+            margin-top: 10px;
+            font-size: 0.9rem;
+        }
+
+        @media (max-width: 600px) {
+            h1 {
+                font-size: 2rem;
+            }
+
+            .scene-box {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .delete-btn {
+                margin-left: 0;
+                width: 100%;
+            }
+
+            .time-input {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loading-text">Initializing NarraCut...</div>
+    </div>
+
+    <div class="container" id="appContainer" style="display: none;">
+        <header>
+            <h1>NarraCut</h1>
+            <p class="subtitle">Movie Narration Editor</p>
+        </header>
+
+        <div id="errorMessage" class="error-message" style="display: none;"></div>
+
+        <div class="upload-section" id="uploadSection">
+            <p class="upload-text">Click to upload your video or drag and drop</p>
+            <input type="file" id="fileInput" accept=".mp4,.mov,.avi,.mkv" style="display: none;">
+            <div class="file-info" id="fileInfo" style="display: none;"></div>
+            <video class="video-preview" id="videoPreview" controls></video>
+        </div>
+
+        <div class="scenes-section">
+            <h2 class="scenes-label">Scenes</h2>
+            <div id="scenesContainer"></div>
+            <button class="add-scene-btn" id="addSceneBtn">+ Add Scene</button>
+        </div>
+
+        <button class="process-btn" id="processBtn" disabled>Process Video</button>
+
+        <div class="progress-container" id="progressContainer">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <p class="status-text" id="statusText"></p>
+        </div>
+
+        <div class="output-section" id="outputSection">
+            <h2 class="complete-message">Processing Complete</h2>
+            <video class="output-video" id="outputVideo" controls></video>
+            <button class="download-btn" id="downloadBtn">Download</button>
+        </div>
+    </div>
+
+    <script>
+        let ffmpeg = null;
+        let uploadedFile = null;
+        let sceneCount = 0;
+        let outputBlob = null;
+
+        // Initialize FFmpeg
+        async function initFFmpeg() {
+            try {
+                const { FFmpeg } = FFmpegWASM;
+                ffmpeg = new FFmpeg();
+                
+                ffmpeg.on('log', ({ message }) => {
+                    console.log(message);
+                });
+
+                await ffmpeg.load({
+                    coreURL: 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js',
+                });
+
+                document.getElementById('loadingScreen').style.display = 'none';
+                document.getElementById('appContainer').style.display = 'block';
+                addScene();
+            } catch (error) {
+                document.getElementById('loadingScreen').innerHTML = `
+                    <div class="error-message">
+                        <h2>Failed to Load NarraCut</h2>
+                        <p>${error.message}</p>
+                        <p>Please refresh the page and try again.</p>
+                    </div>
+                `;
+                console.error('FFmpeg load error:', error);
+            }
+        }
+
+        // Upload handling
+        const uploadSection = document.getElementById('uploadSection');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const videoPreview = document.getElementById('videoPreview');
+
+        uploadSection.addEventListener('click', () => fileInput.click());
+
+        uploadSection.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadSection.classList.add('dragover');
+        });
+
+        uploadSection.addEventListener('dragleave', () => {
+            uploadSection.classList.remove('dragover');
+        });
+
+        uploadSection.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadSection.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            const validTypes = ['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/x-matroska'];
+            const validExtensions = ['.mp4', '.mov', '.avi', '.mkv'];
+            const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+            
+            if (!validTypes.includes(file.type) && !validExtensions.includes(ext)) {
+                showError('Please upload a valid video file (MP4, MOV, AVI, or MKV)');
+                return;
+            }
+
+            if (file.size > 500 * 1024 * 1024) {
+                alert('Warning: File is over 500MB. Processing may take a long time or fail.');
+            }
+
+            uploadedFile = file;
+            fileInfo.style.display = 'block';
+            fileInfo.innerHTML = `<strong>${file.name}</strong> - ${formatFileSize(file.size)}`;
+            
+            const url = URL.createObjectURL(file);
+            videoPreview.src = url;
+            videoPreview.style.display = 'block';
+            
+            updateProcessButton();
+        }
+
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        // Scene management
+        function addScene() {
+            sceneCount++;
+            const scenesContainer = document.getElementById('scenesContainer');
+            const sceneBox = document.createElement('div');
+            sceneBox.className = 'scene-box';
+            sceneBox.id = `scene-${sceneCount}`;
+            sceneBox.innerHTML = `
+                <span class="scene-label">Scene ${sceneCount}</span>
+                <div class="time-input-group">
+                    <input type="text" class="time-input start-time" placeholder="Start Time" data-scene="${sceneCount}">
+                    <input type="text" class="time-input end-time" placeholder="End Time" data-scene="${sceneCount}">
+                </div>
+                <button class="delete-btn" onclick="deleteScene(${sceneCount})">Delete</button>
+            `;
+            scenesContainer.appendChild(sceneBox);
+            updateDeleteButtons();
+            addTimeInputListeners(sceneBox);
+        }
+
+        function deleteScene(sceneNum) {
+            const sceneBox = document.getElementById(`scene-${sceneNum}`);
+            if (sceneBox) {
+                sceneBox.remove();
+                renumberScenes();
+                updateDeleteButtons();
+            }
+        }
+
+        function renumberScenes() {
+            const sceneBoxes = document.querySelectorAll('.scene-box');
+            sceneCount = sceneBoxes.length;
+            sceneBoxes.forEach((box, index) => {
+                const sceneNum = index + 1;
+                box.id = `scene-${sceneNum}`;
+                box.querySelector('.scene-label').textContent = `Scene ${sceneNum}`;
+                box.querySelector('.start-time').dataset.scene = sceneNum;
+                box.querySelector('.end-time').dataset.scene = sceneNum;
+                const deleteBtn = box.querySelector('.delete-btn');
+                deleteBtn.setAttribute('onclick', `deleteScene(${sceneNum})`);
+            });
+        }
+
+        function updateDeleteButtons() {
+            const sceneBoxes = document.querySelectorAll('.scene-box');
+            sceneBoxes.forEach((box, index) => {
+                const deleteBtn = box.querySelector('.delete-btn');
+                if (sceneBoxes.length === 1) {
+                    deleteBtn.style.display = 'none';
+                } else {
+                    deleteBtn.style.display = 'block';
+                }
+            });
+        }
+
+        function addTimeInputListeners(sceneBox) {
+            const inputs = sceneBox.querySelectorAll('.time-input');
+            inputs.forEach(input => {
+                input.addEventListener('input', updateProcessButton);
+            });
+        }
+
+        function updateProcessButton() {
+            const processBtn = document.getElementById('processBtn');
+            if (!uploadedFile) {
+                processBtn.disabled = true;
+                return;
+            }
+
+            const sceneBoxes = document.querySelectorAll('.scene-box');
+            let hasValidScene = false;
+
+            sceneBoxes.forEach(box => {
+                const startTime = box.querySelector('.start-time').value.trim();
+                const endTime = box.querySelector('.end-time').value.trim();
+                if (startTime && endTime && isValidTime(startTime) && isValidTime(endTime)) {
+                    hasValidScene = true;
+                }
+            });
+
+            processBtn.disabled = !hasValidScene;
+        }
+
+        function isValidTime(timeStr) {
+            const parts = timeStr.split(':');
+            if (parts.length !== 3) return false;
+            return parts.every(p => /^\d+$/.test(p));
+        }
+
+        function parseTimeToSeconds(timeStr) {
+            const parts = timeStr.split(':').map(Number);
+            return parts[0] * 3600 + parts[1] * 60 + parts[2];
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+        }
+
+        function hideError() {
+            document.getElementById('errorMessage').style.display = 'none';
+        }
+
+        // Processing logic
+        document.getElementById('processBtn').addEventListener('click', async () => {
+            hideError();
+            const processBtn = document.getElementById('processBtn');
+            const progressContainer = document.getElementById('progressContainer');
+            const progressFill = document.getElementById('progressFill');
+            const statusText = document.getElementById('statusText');
+            const outputSection = document.getElementById('outputSection');
+
+            processBtn.disabled = true;
+            progressContainer.style.display = 'block';
+            outputSection.style.display = 'none';
+
+            try {
+                const sceneBoxes = document.querySelectorAll('.scene-box');
+                const validScenes = [];
+
+                sceneBoxes.forEach(box => {
+                    const startTime = box.querySelector('.start-time').value.trim();
+                    const endTime = box.querySelector('.end-time').value.trim();
+                    if (startTime && endTime && isValidTime(startTime) && isValidTime(endTime)) {
+                        validScenes.push({
+                            startTime,
+                            endTime,
+                            startSeconds: parseTimeToSeconds(startTime),
+                            endSeconds: parseTimeToSeconds(endTime)
+                        });
+                    }
+                });
+
+                if (validScenes.length === 0) {
+                    throw new Error('No valid scenes found');
+                }
+
+                // Write input file to FFmpeg FS
+                progressFill.style.width = '5%';
+                statusText.textContent = 'Loading video file...';
+                
+                const inputData = await fetchFile(uploadedFile);
+                await ffmpeg.writeFile('input.mp4', inputData);
+
+                const processedClips = [];
+                const totalScenes = validScenes.length;
+
+                for (let i = 0; i < totalScenes; i++) {
+                    const scene = validScenes[i];
+                    const sceneNum = i + 1;
+                    const duration = scene.endSeconds - scene.startSeconds;
+
+                    if (duration <= 0) {
+                        throw new Error(`Scene ${sceneNum}: End time must be after start time`);
+                    }
+
+                    // Step 1: Extract scene
+                    progressFill.style.width = `${10 + (i * 20)}%`;
+                    statusText.textContent = `Extracting Scene ${sceneNum}...`;
+
+                    await ffmpeg.exec([
+                        '-i', 'input.mp4',
+                        '-ss', scene.startTime,
+                        '-to', scene.endTime,
+                        '-c', 'copy',
+                        `scene_${sceneNum}.mp4`
+                    ]);
+
+                    // Step 2: Split into 3 second chunks
+                    progressFill.style.width = `${15 + (i * 20)}%`;
+                    statusText.textContent = `Splitting Scene ${sceneNum} into chunks...`;
+
+                    const chunkCount = Math.ceil(duration / 3);
+                    
+                    for (let c = 0; c < chunkCount; c++) {
+                        const chunkStart = c * 3;
+                        const chunkEnd = Math.min((c + 1) * 3, duration);
+                        const chunkDuration = chunkEnd - chunkStart;
+                        
+                        await ffmpeg.exec([
+                            '-i', `scene_${sceneNum}.mp4`,
+                            '-ss', String(chunkStart),
+                            '-t', String(chunkDuration),
+                            '-c:v', 'libx264',
+                            '-c:a', 'aac',
+                            `-chunk_${sceneNum}_${c}.mp4`
+                        ]);
+                    }
+
+                    // Step 3: Delete alternating chunks (keep odd, delete even)
+                    progressFill.style.width = `${17 + (i * 20)}%`;
+                    statusText.textContent = `Removing alternating chunks from Scene ${sceneNum}...`;
+
+                    const keptChunks = [];
+                    for (let c = 0; c < chunkCount; c++) {
+                        if (c % 2 === 0) {
+                            // Keep this chunk (0, 2, 4, ... which are chunks 1, 3, 5, ...)
+                            keptChunks.push(c);
+                        } else {
+                            // Delete this chunk
+                            try {
+                                await ffmpeg.deleteFile(`-chunk_${sceneNum}_${c}.mp4`);
+                            } catch (e) {
+                                console.log('Chunk file not found:', e);
+                            }
+                        }
+                    }
+
+                    // Step 4: Rejoin remaining chunks
+                    progressFill.style.width = `${18 + (i * 20)}%`;
+                    statusText.textContent = `Joining Scene ${sceneNum}...`;
+
+                    if (keptChunks.length === 0) {
+                        throw new Error(`Scene ${sceneNum}: No chunks remained after processing`);
+                    }
+
+                    if (keptChunks.length === 1) {
+                        // Only one chunk, just rename it
+                        await ffmpeg.exec([
+                            '-i', `-chunk_${sceneNum}_${keptChunks[0]}.mp4`,
+                            '-c', 'copy',
+                            `processed_scene_${sceneNum}.mp4`
+                        ]);
+                    } else {
+                        // Create concat file
+                        let concatContent = '';
+                        keptChunks.forEach(c => {
+                            concatContent += `file 'chunk_${sceneNum}_${c}.mp4'\n`;
+                        });
+                        await ffmpeg.writeFile(`concat_${sceneNum}.txt`, concatContent);
+
+                        await ffmpeg.exec([
+                            '-f', 'concat',
+                            '-safe', '0',
+                            '-i', `concat_${sceneNum}.txt`,
+                            '-c', 'copy',
+                            `processed_scene_${sceneNum}.mp4`
+                        ]);
+                    }
+
+                    processedClips.push(`processed_scene_${sceneNum}.mp4`);
+                    progressFill.style.width = `${20 + ((i + 1) * 20)}%`;
+                }
+
+                // Concatenate all scenes
+                progressFill.style.width = '90%';
+                statusText.textContent = 'Combining all scenes...';
+
+                if (processedClips.length === 1) {
+                    await ffmpeg.exec([
+                        '-i', processedClips[0],
+                        '-c:v', 'libx264',
+                        '-c:a', 'aac',
+                        'output.mp4'
+                    ]);
+                } else {
+                    let concatContent = '';
+                    processedClips.forEach(clip => {
+                        concatContent += `file '${clip}'\n`;
+                    });
+                    await ffmpeg.writeFile('final_concat.txt', concatContent);
+
+                    await ffmpeg.exec([
+                        '-f', 'concat',
+                        '-safe', '0',
+                        '-i', 'final_concat.txt',
+                        '-c:v', 'libx264',
+                        '-c:a', 'aac',
+                        'output.mp4'
+                    ]);
+                }
+
+                // Read output file
+                progressFill.style.width = '95%';
+                statusText.textContent = 'Finalizing output...';
+
+                const outputData = await ffmpeg.readFile('output.mp4');
+                outputBlob = new Blob([outputData.buffer], { type: 'video/mp4' });
+
+                // Show output
+                progressFill.style.width = '100%';
+                statusText.textContent = 'Done!';
+
+                const outputVideo = document.getElementById('outputVideo');
+                outputVideo.src = URL.createObjectURL(outputBlob);
+                outputSection.style.display = 'block';
+
+                // Cleanup
+                try {
+                    await ffmpeg.deleteFile('input.mp4');
+                    await ffmpeg.deleteFile('output.mp4');
+                    processedClips.forEach(clip => {
+                        ffmpeg.deleteFile(clip).catch(() => {});
+                    });
+                } catch (e) {
+                    console.log('Cleanup error:', e);
+                }
+
+            } catch (error) {
+                console.error('Processing error:', error);
+                showError(`Error: ${error.message}`);
+                progressFill.style.width = '0%';
+                statusText.textContent = '';
+            } finally {
+                processBtn.disabled = false;
+            }
+        });
+
+        // Download button
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            if (outputBlob) {
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(outputBlob);
+                a.download = 'narracut-output.mp4';
+                a.click();
+            }
+        });
+
+        document.getElementById('addSceneBtn').addEventListener('click', addScene);
+
+        // Initialize app
+        initFFmpeg();
+    </script>
+</body>
+</html>
